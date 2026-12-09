@@ -34,13 +34,13 @@ def list_triage(
 
 
 @router.get("/release")
-def release(run_id: UUID, _user=Depends(current_user)):
-    return exports.publication(run_id)
+def release(run_id: UUID, user=Depends(current_user)):
+    return exports.publication(run_id, user["id"])
 
 
 @router.get("/release.csv", response_class=Response)
-def download(run_id: UUID, _user=Depends(current_user)):
-    release = exports.publication(run_id)
+def download(run_id: UUID, user=Depends(current_user)):
+    release = exports.publication(run_id, user["id"])
     return Response(
         exports.render_csv(release), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{release["resource"]}-{run_id}.csv"'},

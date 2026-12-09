@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 from src.cache import client
 from src.database import pool
-from src.domain import contract, decision
+from src.domain import contract, decision, slow_lane
 from src.enums import Role
 from src.models import audit
 from src.principal import require
@@ -30,6 +30,13 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "slow_lane_rule": {
+            "review_quota": slow_lane.REVIEW_QUOTA,
+            "slow_lane_cap_ratio": 2.0,
+            "overflow_destination": slow_lane.OVERFLOW_DESTINATION,
+            "missed_slow_lane_must_stay_listed": True,
+            "never_silent_standard_release": True,
+        },
     }
 
 

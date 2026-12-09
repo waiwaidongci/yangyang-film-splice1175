@@ -54,6 +54,7 @@ curl --fail http://127.0.0.1:18239/api/workflow
 5. 审核员检查 剪枝分类树 指标 `holdout_recall`。门槛为 ≥ 0.68，低质量输出只能拒绝。
 6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。
 7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。
+8. 发布清单内嵌 `slow_lane_handoff` 慢道交班单：同批同参数重试时，慢道份数、复核清单和逐片判路由固定随机种子复现，指纹 `fingerprint_sha256` 一致。慢道上报份数不超过留出实测慢道数的两倍；被封顶挤出的慢道片保留模型判路并在单内写明去向 `next_shift_manual_review_queue`。复核名额固定十五个，装不下的高风险片全部进入 `review.overflow` 并写清同一去向。模型漏掉的实测慢道片不会静默按普通道发布：它们必然出现在交班单 `slow_lane_entries` 与复核清单中，并在 `release.csv` 的 `slow_lane_handoff_state` 列标注为 `missed_slow_lane_listed`。交班单完整性校验失败时发布被阻断并写入 `release.blocked` 审计；旧任务报告缺少交班单时会按已保存产物重建（`source=reconstructed_from_artifact`），不丢任何记录。`GET /api/runs/{id}/triage` 与交班单共用同一份复核排序，分页返回名额、清单人数与溢出去向。
 
 登录请求样例
 
@@ -80,10 +81,11 @@ curl --fail http://127.0.0.1:18239/api/auth/login \
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
+- `backend/src/domain/` 定义观测、算法、复核门槛和样本。`slow_lane.py` 生成慢道交班单（两倍封顶、十五复核名额、漏片必录）并提供发布完整性断言。
 - `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
+- `backend/tests/` 是不依赖数据库的 `unittest` 用例，覆盖交班单策略、重试一致性、发布阻断与旧报告重建：在 `backend/` 下执行 `python -m unittest discover -s tests -v`。
 
 本地开发可在宿主机运行 Python 3.11。安装 `backend/requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET` 后，在 `backend/` 执行 `uvicorn src.app:app` 及 `python -m src.worker`。也可以直接通过 Compose 验证完整工作流。
 

@@ -2,7 +2,7 @@ import json
 import logging
 
 from src.database import pool
-from src.domain import algorithm, decision
+from src.domain import algorithm, decision, slow_lane
 from src.domain.contract import Parameters
 from src.models import audit, datasets, runs
 
@@ -24,12 +24,19 @@ def process_one():
         records = result["records"]
         if not records or any(set(record) != set(records[0]) for record in records):
             raise ValueError("Calculation returned inconsistent output rows.")
+        # The slow-lane handoff sheet is derived from the same deterministic
+        # holdout records, so same-batch/same-parameter retries match exactly.
+        handoff_sheet = slow_lane.build_slow_lane_sheet(records, source="computed")
+        slow_lane.assert_release_integrity(handoff_sheet)
+        if handoff_sheet["counts"]["holdout_films"] != len(records):
+            raise ValueError("Slow-lane sheet dropped holdout records.")
         report = {
             "dataset_sha256": dataset["checksum"],
             "observations": dataset["row_count"],
             "metrics": result["metrics"],
             "diagnostics": result["diagnostics"],
             "handoff": decision.handoff(result),
+            "slow_lane_handoff": handoff_sheet,
             "artifact": {"columns": list(records[0]), "records": records},
         }
         json.dumps(report, allow_nan=False)
